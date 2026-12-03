@@ -468,7 +468,10 @@ async def discover(cfg: dict) -> int:
     except OSError as e:
         print(f"Govee LAN scan: {e}", file=sys.stderr)
     try:
-        for d in await tplink_discover(cfg):
+        found = await tplink_discover(cfg)
+        if not found:
+            print("TP-Link: no devices answered. On macOS, allow Terminal under System Settings > Privacy & Security > Local Network.", file=sys.stderr)
+        for d in found:
             if "error" in d:
                 print(f"TP-Link {d['host']}: {d['error']}", file=sys.stderr)
                 continue
