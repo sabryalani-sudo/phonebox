@@ -10,6 +10,7 @@ Usage:
   lights.py <target> status
   lights.py scene <name>
   lights.py sync                          push every light's on/off state to PhoneBox
+  lights.py find-ip <MAC> [<MAC> ...]     find the IP address of lights by MAC address
 
 <target> is a light name, a group name from the config, or "all".
 
@@ -431,6 +432,53 @@ async def tplink_discover(cfg: dict) -> list[dict]:
     return out
 
 
+def norm_mac(mac: str) -> str:
+    parts = mac.replace("-", ":").lower().split(":")
+    return ":".join(p.zfill(2) for p in parts)
+
+
+def parse_arp(arp_output: str) -> dict[str, str]:
+    """MAC -> IP from `arp -an` lines like '? (192.168.0.12) at a:b:c:d:e:f on en0 ...'."""
+    table = {}
+    for line in arp_output.splitlines():
+        parts = line.split()
+        if len(parts) >= 4 and parts[1].startswith("(") and parts[2] == "at" and ":" in parts[3]:
+            table[norm_mac(parts[3])] = parts[1].strip("()")
+    return table
+
+
+async def find_ips(cfg: dict, macs: list[str]) -> int:
+    import ipaddress
+    import subprocess
+
+    bcast = lan_broadcast(cfg)
+    if bcast == "255.255.255.255":
+        raise LightsError('Could not work out your network; add "broadcast": "192.168.0.255" to the config.')
+    net = ipaddress.ip_network(bcast.rsplit(".", 1)[0] + ".0/24")
+    print(f"Pinging {net} so the Mac learns every device's MAC address (about 10 seconds)...", file=sys.stderr)
+    wait = ["-t", "1"] if sys.platform == "darwin" else ["-W", "1"]
+    sem = asyncio.Semaphore(64)
+
+    async def ping(ip):
+        async with sem:
+            proc = await asyncio.create_subprocess_exec(
+                "ping", "-c", "1", *wait, str(ip), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+            )
+            await proc.wait()
+
+    await asyncio.gather(*(ping(ip) for ip in net.hosts()))
+    out = subprocess.run(["arp", "-an"], capture_output=True, text=True).stdout
+    table = parse_arp(out)
+    missing = 0
+    for mac in macs:
+        ip = table.get(norm_mac(mac))
+        print(f"{mac}  ->  {ip or 'not found'}")
+        missing += ip is None
+    if missing:
+        print("Not found: the light may be off, or on another network. Check that it is powered and online in its app.", file=sys.stderr)
+    return 0
+
+
 # ---------------------------------------------------------------- dispatch
 
 
@@ -545,6 +593,10 @@ def main(argv: list[str]) -> int:
         cfg = load_config()
         if argv[0] == "discover":
             return asyncio.run(discover(cfg))
+        if argv[0] == "find-ip":
+            if len(argv) < 2:
+                raise LightsError("Usage: lights.py find-ip <MAC> [<MAC> ...]")
+            return asyncio.run(find_ips(cfg, argv[1:]))
         if argv[0] == "sync":
             return asyncio.run(run_many(cfg, list(cfg["lights"]), "status", None))
         if argv[0] == "scene":

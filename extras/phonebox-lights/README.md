@@ -60,6 +60,7 @@ $L $S all status
 | `scene <name>` | Run a scene from the config |
 | `sync` | Send every light's on/off state to PhoneBox |
 | `discover` | Find lights and print config entries |
+| `find-ip <MAC> ...` | Find a light's IP address from the MAC address shown in its app |
 
 ## 4. Add PhoneBox keys
 
