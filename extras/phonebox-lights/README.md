@@ -64,7 +64,9 @@ $L $S all status
 
 ## 4. Add PhoneBox keys
 
-Open `http://127.0.0.1:8765` › **Shortcuts** and add a key for each action. Use the full path to your home folder, such as `/Users/<your-mac-username>/…`, not `~`.
+**Quick way:** run `python3 ~/Documents/phonebox-lights/add-phonebox-keys.py`. It adds a **Lights** page with an on/off key per room, a key per scene and an *All lights* key, and backs up PhoneBox's settings first. Run it again after changing groups or scenes. Keys light up while their room is on: the script pushes `light-<room>` (on while any light in it is on).
+
+**By hand:** open `http://127.0.0.1:8765` › **Shortcuts** and add a key for each action. Use the full path to your home folder, such as `/Users/<your-mac-username>/…`, not `~`.
 
 | Key | Program | Arguments |
 | --- | --- | --- |

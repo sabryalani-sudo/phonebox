@@ -131,14 +131,37 @@ def settle(name: str, action: str, value: str) -> bool:
         return True
 
 
-def push_state(cfg: dict, name: str, is_on: bool | None) -> None:
-    if is_on is None or not cfg.get("push_to_phonebox", True):
+def push_value(cfg: dict, key: str, is_on: bool) -> None:
+    if not cfg.get("push_to_phonebox", True):
         return
-    req = urllib.request.Request(PHONEBOX_PUSH + f"light-{name}", data=(b"on" if is_on else b"off"), method="POST")
+    req = urllib.request.Request(PHONEBOX_PUSH + key, data=(b"on" if is_on else b"off"), method="POST")
     try:
         urllib.request.urlopen(req, timeout=2).close()
     except (urllib.error.URLError, OSError):
         pass  # PhoneBox not running: the light still changed, so stay quiet
+
+
+def record_states(cfg: dict, changed: dict[str, bool | None]) -> None:
+    """Remember each light's last known state and push it, plus every group's (on while any member is on)."""
+    known = {k: v for k, v in changed.items() if v is not None}
+    if not known:
+        return
+    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    path = CACHE_DIR / "states.json"
+    try:
+        states = json.loads(path.read_text())
+    except (OSError, ValueError):
+        states = {}
+    states.update(known)
+    tmp = path.with_suffix(f".{os.getpid()}.tmp")
+    tmp.write_text(json.dumps(states))
+    os.replace(tmp, path)
+    for name, on in known.items():
+        push_value(cfg, f"light-{name}", on)
+    groups = dict(cfg["groups"], all=list(cfg["lights"]))
+    for group, members in groups.items():
+        if any(m in known for m in members):
+            push_value(cfg, f"light-{group}", any(states.get(m) for m in members))
 
 
 # ---------------------------------------------------------------- Govee cloud
@@ -497,15 +520,16 @@ async def run_one(cfg: dict, name: str, action: str, arg: str | None) -> bool | 
 
 async def run_many(cfg: dict, names: list[str], action: str, arg: str | None) -> int:
     results = await asyncio.gather(*(run_one(cfg, n, action, arg) for n in names), return_exceptions=True)
-    failed = 0
+    failed, changed = 0, {}
     for name, res in zip(names, results):
         if isinstance(res, BaseException):
             failed += 1
             print(f"{name}: {res}", file=sys.stderr)
         else:
-            push_state(cfg, name, res)
+            changed[name] = res
             if action == "status":
                 print(f"{name}: {'on' if res else 'off' if res is not None else 'unknown'}")
+    record_states(cfg, changed)
     return 1 if failed else 0
 
 
@@ -529,12 +553,14 @@ async def run_scene(cfg: dict, scene: str) -> int:
 
     names = list(by_light)
     results = await asyncio.gather(*(apply(n, by_light[n]) for n in names), return_exceptions=True)
+    changed = {}
     for name, res in zip(names, results):
         if isinstance(res, BaseException):
             rc = 1
             print(f"{name}: {res}", file=sys.stderr)
         else:
-            push_state(cfg, name, res)
+            changed[name] = res
+    record_states(cfg, changed)
     return rc
 
 
