@@ -355,11 +355,10 @@ fun RoomDialog(room: Room?, onSave: (String, RoomIcon) -> Unit, onDelete: (() ->
 private fun HomeConnectCard(credentials: Credentials, account: HomeConnectAccount, actions: SettingsActions) {
     var clientId by remember(credentials) { mutableStateOf(credentials.homeConnectClientId.orEmpty()) }
     var secret by remember(credentials) { mutableStateOf(credentials.homeConnectClientSecret.orEmpty()) }
-    var simulator by remember(credentials) { mutableStateOf(credentials.homeConnectSimulator) }
     var showSecret by remember { mutableStateOf(false) }
     val uri = LocalUriHandler.current
     val changed = clientId != credentials.homeConnectClientId.orEmpty() ||
-        secret != credentials.homeConnectClientSecret.orEmpty() || simulator != credentials.homeConnectSimulator
+        secret != credentials.homeConnectClientSecret.orEmpty() || credentials.homeConnectSimulator
 
     Card {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -377,13 +376,6 @@ private fun HomeConnectCard(credentials: Credentials, account: HomeConnectAccoun
                 visualTransformation = if (showSecret) VisualTransformation.None else PasswordVisualTransformation(),
                 trailingIcon = { IconButton(onClick = { showSecret = !showSecret }) { Icon(if (showSecret) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, "Show") } },
             )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Use the simulator", style = MaterialTheme.typography.bodyLarge)
-                    Text("For trying things out with the simulator client ID", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Switch(simulator, { simulator = it })
-            }
             if (changed) {
                 Row {
                     Spacer(Modifier.weight(1f))
@@ -392,9 +384,9 @@ private fun HomeConnectCard(credentials: Credentials, account: HomeConnectAccoun
                             credentials.copy(
                                 homeConnectClientId = clientId.ifBlank { null },
                                 homeConnectClientSecret = secret.ifBlank { null },
-                                homeConnectSimulator = simulator,
+                                homeConnectSimulator = false,
                                 // A different app or server needs a fresh sign-in.
-                                homeConnectRefreshToken = if (clientId == credentials.homeConnectClientId && simulator == credentials.homeConnectSimulator) credentials.homeConnectRefreshToken else null,
+                                homeConnectRefreshToken = if (clientId == credentials.homeConnectClientId && !credentials.homeConnectSimulator) credentials.homeConnectRefreshToken else null,
                             ),
                         )
                     }) { Text("Save") }

@@ -25,11 +25,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
@@ -62,9 +62,9 @@ import app.lumen.core.model.Scene
 import kotlin.math.roundToInt
 
 /**
- * A light as a tile, in the spirit of Android's own device controls:
- * tap to switch, slide sideways to dim, long-press for everything else.
- * The fill shows brightness and glows in the light's actual colour.
+ * A light as a compact tile, in the spirit of Apple Home: icon on the left, name and state beside it.
+ * Tap to switch, slide sideways to dim, long-press for everything else.
+ * When on, the tile turns light and the fill shows brightness in the light's own colour.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -85,12 +85,14 @@ fun LightTile(
     var dragValue by remember { mutableStateOf<Float?>(null) }
     val level = dragValue ?: if (dimmable) st.brightness / 100f else 1f
     val fillFraction by animateFloatAsState(if (on || dragValue != null) level else 0f, MaterialTheme.motionScheme.defaultSpatialSpec(), label = "fill")
-    val corner by animateDpAsState(if (pressed) 18.dp else 30.dp, MaterialTheme.motionScheme.fastSpatialSpec(), label = "corner")
+    val corner by animateDpAsState(if (pressed) 12.dp else 18.dp, MaterialTheme.motionScheme.fastSpatialSpec(), label = "corner")
     val scale by animateFloatAsState(if (pressed) 0.97f else 1f, MaterialTheme.motionScheme.fastSpatialSpec(), label = "scale")
-    val base = scheme.surfaceContainerHigh
-    val glow by animateColorAsState(tint(base, st.glow()), label = "glow")
-    val textColor = if (on && fillFraction > 0.55f) contentOn(glow) else scheme.onSurface
-    val subColor = if (on && fillFraction > 0.55f) textColor.copy(alpha = 0.78f) else scheme.onSurfaceVariant
+    // Off tiles sit flat and dim; on tiles turn light, like a lit lamp.
+    val base by animateColorAsState(if (on) scheme.surfaceBright else scheme.surfaceContainer, label = "base")
+    val glow by animateColorAsState(tint(scheme.surfaceBright, st.glow(), 0.32f), label = "glow")
+    val textColor = scheme.onSurface
+    val subColor = scheme.onSurfaceVariant
+    val iconTint by animateColorAsState(if (on) tint(scheme.onSurface, st.glow(), 0.85f) else scheme.onSurfaceVariant, label = "icon")
     val shape = RoundedCornerShape(corner)
     val onToggleState by rememberUpdatedState(onToggle)
     val onBrightnessState by rememberUpdatedState(onBrightness)
@@ -107,7 +109,7 @@ fun LightTile(
 
     BoxWithConstraints(
         modifier
-            .height(112.dp)
+            .height(64.dp)
             .scale(scale)
             .clip(shape)
             .background(base)
@@ -170,57 +172,105 @@ fun LightTile(
                 .width(maxWidth * fillFraction)
                 .background(Brush.horizontalGradient(listOf(glow, tint(glow, st.glow(), 0.35f)))),
         )
-        Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.SpaceBetween) {
-            val iconBg = if (on) Color.White.copy(alpha = 0.35f) else scheme.surfaceContainerHighest
-            Box(Modifier.size(40.dp).clip(CircleShape).background(iconBg), contentAlignment = Alignment.Center) {
+        Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            val iconBg = if (on) Color.White.copy(alpha = 0.6f) else scheme.surfaceContainerHighest
+            Box(Modifier.size(34.dp).clip(CircleShape).background(iconBg), contentAlignment = Alignment.Center) {
                 Icon(
                     if (light.online) light.saved.kind.icon else Icons.Rounded.CloudOff,
                     contentDescription = null,
-                    tint = if (on) textColor else scheme.onSurfaceVariant,
-                    modifier = Modifier.size(22.dp),
+                    tint = iconTint,
+                    modifier = Modifier.size(19.dp),
                 )
             }
-            Column {
-                Text(light.name, style = MaterialTheme.typography.titleMedium, color = textColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(status, style = MaterialTheme.typography.bodyMedium, color = subColor, maxLines = 1)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(light.name, style = MaterialTheme.typography.labelLarge, color = textColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(status, style = MaterialTheme.typography.bodySmall, color = subColor, maxLines = 1)
             }
         }
     }
 }
 
-/** Room title with its icon, how many lights are on, and a switch for the whole room. */
+/** A small room heading, like Apple Home's: name, how many lights are on, and a power button for the room. */
 @Composable
 fun RoomHeader(room: RoomView, onToggle: (Boolean) -> Unit, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
-    Row(modifier.fillMaxWidth().padding(top = 20.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.fillMaxWidth().padding(top = 18.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(room.name, style = MaterialTheme.typography.titleMedium, color = scheme.onSurface)
+        Spacer(Modifier.width(8.dp))
+        Text(
+            when {
+                room.lights.isEmpty() -> "No lights yet"
+                room.onCount == 0 -> "All off"
+                room.onCount == room.lights.size -> "All on"
+                else -> "${room.onCount} of ${room.lights.size} on"
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = scheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        if (room.lights.isNotEmpty()) {
+            Box(
+                Modifier.size(30.dp).clip(CircleShape)
+                    .background(if (room.anyOn) scheme.primary else scheme.surfaceContainerHigh)
+                    .semantics { role = Role.Switch; contentDescription = "${room.name} lights"; stateDescription = if (room.anyOn) "On" else "Off" }
+                    .pointerInput(room.id, room.anyOn) { detectTapGestures(onTap = { onToggle(!room.anyOn) }) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Rounded.PowerSettingsNew, null,
+                    tint = if (room.anyOn) scheme.onPrimary else scheme.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        }
+    }
+}
+
+/** A scene as a compact pill: icon and name, tinted with the scene's colours. */
+@Composable
+fun ScenePill(
+    scene: Scene,
+    colors: List<Color>,
+    active: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val haptics = LocalHapticFeedback.current
+    val scheme = MaterialTheme.colorScheme
+    val accent = colors.firstOrNull() ?: scheme.primary
+    val bg by animateColorAsState(if (active) scheme.surfaceBright else scheme.surfaceContainer, label = "scenebg")
+    val shape = RoundedCornerShape(16.dp)
+    Row(
+        modifier
+            .height(52.dp)
+            .clip(shape)
+            .background(bg)
+            .then(if (active) Modifier.border(1.5.dp, accent, shape) else Modifier)
+            .semantics(mergeDescendants = true) {
+                role = Role.Button
+                contentDescription = "Scene ${scene.name}"
+                if (active) stateDescription = "Active"
+            }
+            .pointerInput(scene.id) {
+                detectTapGestures(
+                    onTap = { haptics.performHapticFeedback(HapticFeedbackType.Confirm); onClick() },
+                    onLongPress = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongClick() },
+                )
+            }
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Box(
-            Modifier.size(40.dp).clip(RoundedCornerShape(14.dp))
-                .background(if (room.anyOn) scheme.primaryContainer else scheme.surfaceContainerHigh),
+            Modifier.size(32.dp).clip(CircleShape).background(Brush.linearGradient(colors.ifEmpty { listOf(scheme.primary, scheme.tertiary) })),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                room.room?.icon?.icon ?: app.lumen.core.model.RoomIcon.OTHER.icon, null,
-                tint = if (room.anyOn) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
-                modifier = Modifier.size(22.dp),
-            )
+            Icon(scene.icon.icon, null, tint = contentOn(accent), modifier = Modifier.size(18.dp))
         }
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            Text(room.name, style = MaterialTheme.typography.titleLarge, color = scheme.onSurface)
-            Text(
-                when {
-                    room.lights.isEmpty() -> "No lights yet"
-                    room.onCount == 0 -> "All off"
-                    room.onCount == room.lights.size -> "All on"
-                    else -> "${room.onCount} of ${room.lights.size} on"
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = scheme.onSurfaceVariant,
-            )
-        }
-        if (room.lights.isNotEmpty()) {
-            Switch(checked = room.anyOn, onCheckedChange = onToggle)
-        }
+        Spacer(Modifier.width(10.dp))
+        Text(scene.name, style = MaterialTheme.typography.labelLarge, color = scheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.width(6.dp))
     }
 }
 

@@ -187,7 +187,8 @@ class HomeConnectClient(
     private var accessExpires = 0L
     private val tokenMutex = Mutex()
 
-    private val base get() = if (config?.simulator == true) "https://simulator.home-connect.com" else "https://api.home-connect.com"
+    // The simulator has no device-flow sign-in (it answers 404), so the app always talks to the real service.
+    private val base = "https://api.home-connect.com"
 
     companion object {
         const val SCOPES = "IdentifyAppliance Monitor Control Settings"
