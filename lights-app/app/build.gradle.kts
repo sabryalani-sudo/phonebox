@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -10,7 +12,7 @@ fun signingValue(name: String): String? = (project.findProperty(name) as String?
 
 // Optional Home Connect developer app, so a personal build arrives with it filled in. Read from the
 // git-ignored lights-app/local.properties or the environment (a CI secret); never commit it.
-val localProps = java.util.Properties().apply {
+val localProps = Properties().apply {
     rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
 }
 fun secretValue(name: String): String = (localProps.getProperty(name) ?: System.getenv(name) ?: "").replace("\"", "")
