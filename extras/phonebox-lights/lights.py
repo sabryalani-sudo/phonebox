@@ -359,9 +359,36 @@ async def tplink_action(cfg: dict, light: dict, action: str, arg: str | None) ->
         await dev.disconnect()
 
 
+def lan_broadcast(cfg: dict) -> str:
+    """The broadcast address of the network the Mac is on.
+
+    macOS often refuses the generic 255.255.255.255 ("Can't assign requested address"),
+    so ask the default network interface for its own broadcast address instead.
+    """
+    if cfg.get("broadcast"):
+        return cfg["broadcast"]
+    if sys.platform == "darwin":
+        import subprocess
+
+        try:
+            route = subprocess.run(["route", "-n", "get", "default"], capture_output=True, text=True, timeout=5).stdout
+            iface = next(l.split(":", 1)[1].strip() for l in route.splitlines() if l.strip().startswith("interface:"))
+            info = subprocess.run(["ifconfig", iface], capture_output=True, text=True, timeout=5).stdout
+            for line in info.splitlines():
+                parts = line.split()
+                if parts and parts[0] == "inet" and "broadcast" in parts:
+                    return parts[parts.index("broadcast") + 1]
+        except (StopIteration, OSError, subprocess.SubprocessError):
+            pass
+    return "255.255.255.255"
+
+
 async def tplink_discover(cfg: dict) -> list[dict]:
     kasa = _kasa()
+    target = lan_broadcast(cfg)
+    print(f"TP-Link: searching {target}", file=sys.stderr)
     devices = await kasa.Discover.discover(
+        target=target,
         username=secret(cfg, "tplink_username", "KASA_USERNAME"),
         password=secret(cfg, "tplink_password", "KASA_PASSWORD"),
     )

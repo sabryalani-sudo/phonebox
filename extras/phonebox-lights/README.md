@@ -95,5 +95,6 @@ Replace `desk-brightness` with the ID PhoneBox gave the key.
 - **Govee cloud** allows about 10 control requests per minute per light. The script waits 0.4 seconds and sends only the last value if a slider sends several. Lights with `lan_ip` have no limit.
 - **"Govee rejected the API key":** you probably applied for a new key, which cancels the old one. Paste the new key.
 - **TP-Link authentication errors:** check that Third-Party Compatibility is on, and that the email's capitalisation matches your TP-Link account exactly.
+- **TP-Link discovery finds nothing or says "Can't assign requested address":** the script searches your Mac's own network (it prints `TP-Link: searching 192.168.x.255`). If that address looks wrong, for example while a VPN is on, add `"broadcast": "192.168.1.255"` (your network's address) to the config. Also allow Terminal under System Settings › Privacy & Security › Local Network.
 - **Govee LAN light doesn't answer:** check that LAN Control is on and the Mac is on the same Wi-Fi. Toggling with LAN control listens on UDP port 4002.
 - Run any command in Terminal to see the error message. PhoneBox only shows whether the key ran.
