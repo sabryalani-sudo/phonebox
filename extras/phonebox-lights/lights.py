@@ -360,10 +360,11 @@ async def tplink_action(cfg: dict, light: dict, action: str, arg: str | None) ->
 
 
 def lan_broadcast(cfg: dict) -> str:
-    """The broadcast address of the network the Mac is on.
+    """The broadcast address of the home network the Mac is on.
 
     macOS often refuses the generic 255.255.255.255 ("Can't assign requested address"),
-    so ask the default network interface for its own broadcast address instead.
+    so use a real interface's own broadcast address instead. A VPN can own the default
+    route, so look at every interface and prefer Wi-Fi/Ethernet (en*) on a private network.
     """
     if cfg.get("broadcast"):
         return cfg["broadcast"]
@@ -371,16 +372,42 @@ def lan_broadcast(cfg: dict) -> str:
         import subprocess
 
         try:
+            out = subprocess.run(["ifconfig"], capture_output=True, text=True, timeout=5).stdout
+        except (OSError, subprocess.SubprocessError):
+            out = ""
+        default_iface = ""
+        try:
             route = subprocess.run(["route", "-n", "get", "default"], capture_output=True, text=True, timeout=5).stdout
-            iface = next(l.split(":", 1)[1].strip() for l in route.splitlines() if l.strip().startswith("interface:"))
-            info = subprocess.run(["ifconfig", iface], capture_output=True, text=True, timeout=5).stdout
-            for line in info.splitlines():
-                parts = line.split()
-                if parts and parts[0] == "inet" and "broadcast" in parts:
-                    return parts[parts.index("broadcast") + 1]
-        except (StopIteration, OSError, subprocess.SubprocessError):
+            default_iface = next((l.split(":", 1)[1].strip() for l in route.splitlines() if l.strip().startswith("interface:")), "")
+        except (OSError, subprocess.SubprocessError):
             pass
+        candidates = parse_broadcasts(out)
+        candidates.sort(key=lambda c: (c[0] != default_iface, not c[0].startswith("en"), not is_private(c[1])))
+        if candidates:
+            return candidates[0][2]
     return "255.255.255.255"
+
+
+def parse_broadcasts(ifconfig_output: str) -> list[tuple[str, str, str]]:
+    """(interface, address, broadcast) for every IPv4 address that has a broadcast address."""
+    found, iface = [], ""
+    for line in ifconfig_output.splitlines():
+        if line and not line[0].isspace():
+            iface = line.split(":", 1)[0]
+            continue
+        parts = line.split()
+        if len(parts) >= 2 and parts[0] == "inet" and "broadcast" in parts and not parts[1].startswith("127."):
+            found.append((iface, parts[1], parts[parts.index("broadcast") + 1]))
+    return found
+
+
+def is_private(ip: str) -> bool:
+    import ipaddress
+
+    try:
+        return ipaddress.ip_address(ip).is_private
+    except ValueError:
+        return False
 
 
 async def tplink_discover(cfg: dict) -> list[dict]:
