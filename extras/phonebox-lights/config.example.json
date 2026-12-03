@@ -1,0 +1,35 @@
+{
+  "govee_api_key": "paste-your-govee-api-key-here",
+  "tplink_username": "you@example.com",
+  "tplink_password": "your-tplink-password",
+  "push_to_phonebox": true,
+
+  "lights": {
+    "desk":     { "brand": "govee",  "sku": "H6159", "device": "AA:BB:CC:DD:EE:FF:00:11" },
+    "strip":    { "brand": "govee",  "sku": "H619A", "device": "11:22:33:44:55:66:77:88", "lan_ip": "192.168.1.60" },
+    "lamp":     { "brand": "tplink", "host": "192.168.1.50" },
+    "ceiling":  { "brand": "tplink", "host": "192.168.1.51" }
+  },
+
+  "groups": {
+    "office": ["desk", "strip"],
+    "living":  ["lamp", "ceiling"]
+  },
+
+  "scenes": {
+    "movie": [
+      { "target": "ceiling", "action": "off" },
+      { "target": "strip",   "action": "on" },
+      { "target": "strip",   "action": "color", "value": "#ff5a00" },
+      { "target": "strip",   "action": "brightness", "value": 20 }
+    ],
+    "work": [
+      { "target": "office", "action": "on" },
+      { "target": "office", "action": "temp", "value": 5000 },
+      { "target": "office", "action": "brightness", "value": 90 }
+    ],
+    "bedtime": [
+      { "target": "all", "action": "off" }
+    ]
+  }
+}
