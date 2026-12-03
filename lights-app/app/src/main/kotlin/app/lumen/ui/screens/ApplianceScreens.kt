@@ -1,6 +1,5 @@
 package app.lumen.ui.screens
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -20,6 +19,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -44,7 +45,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
@@ -127,55 +127,49 @@ fun ApplianceView.summary(): String {
     }
 }
 
-/** The dishwasher (or any Home Connect appliance) as a wide card on the home screen. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+/** An appliance as a compact Home tile: tap for details, tap the icon to switch it on or off. */
 @Composable
-fun ApplianceCard(appliance: ApplianceView, onOpen: () -> Unit, onPower: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+fun ApplianceTile(appliance: ApplianceView, onOpen: () -> Unit, onPower: (Boolean) -> Unit, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
     val s = appliance.status
     val running = s.operation.busy
-    val active = running || s.operation == OperationState.FINISHED
-    val container = if (running) scheme.tertiaryContainer else scheme.surfaceContainerHigh
-    val content = if (running) scheme.onTertiaryContainer else scheme.onSurface
-    Surface(onClick = onOpen, shape = RoundedCornerShape(30.dp), color = container, modifier = modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+    val active = running || s.operation == OperationState.FINISHED || s.power == true
+    val canPower = appliance.online && s.power != null && !running && !appliance.pending
+    Surface(
+        onClick = onOpen,
+        shape = RoundedCornerShape(18.dp),
+        color = if (active) scheme.surfaceBright else scheme.surfaceContainer,
+        modifier = modifier.height(64.dp),
+    ) {
+        Box {
+            Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(
-                    Modifier.size(48.dp).clip(MaterialShapes.Cookie6Sided.toShape())
-                        .background(if (active) scheme.tertiary else scheme.surfaceContainerHighest),
+                    Modifier.size(34.dp).clip(CircleShape)
+                        .background(if (running) scheme.tertiaryContainer else scheme.surfaceContainerHighest)
+                        .then(if (canPower) Modifier.clickable { onPower(s.power != true) } else Modifier),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        if (appliance.online) DishwasherIcon else Icons.Rounded.CloudOff, null,
-                        tint = if (active) scheme.onTertiary else scheme.onSurfaceVariant, modifier = Modifier.size(24.dp),
+                        if (appliance.online) DishwasherIcon else Icons.Rounded.CloudOff,
+                        if (canPower) (if (s.power == true) "Switch off" else "Switch on") else null,
+                        tint = if (active) scheme.tertiary else scheme.onSurfaceVariant,
+                        modifier = Modifier.size(19.dp),
                     )
                 }
-                Spacer(Modifier.width(14.dp))
+                Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(appliance.appliance.name, style = MaterialTheme.typography.titleMedium, color = content)
-                    Text(appliance.summary(), style = MaterialTheme.typography.bodyMedium, color = content.copy(alpha = 0.8f))
-                }
-                if (appliance.online && s.power != null && !running) {
-                    Switch(s.power == true, onPower, enabled = !appliance.pending)
+                    Text(appliance.appliance.name, style = MaterialTheme.typography.labelLarge, color = scheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        if (s.alerts.isNotEmpty()) s.alerts.values.first() else appliance.summary(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (s.alerts.isNotEmpty()) scheme.error else scheme.onSurfaceVariant,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
-            AnimatedVisibility(running && s.progressPercent != null) {
+            if (running && s.progressPercent != null) {
                 val p by animateFloatAsState((s.progressPercent ?: 0) / 100f, label = "progress")
-                LinearWavyProgressIndicator(
-                    progress = { p },
-                    modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
-                    color = scheme.tertiary,
-                )
-            }
-            if (s.alerts.isNotEmpty()) {
-                Spacer(Modifier.height(10.dp))
-                s.alerts.values.forEach { a ->
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
-                        Icon(Icons.Rounded.WarningAmber, null, tint = scheme.error, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(a, style = MaterialTheme.typography.bodySmall, color = content)
-                    }
-                }
+                Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(p).height(3.dp).background(scheme.tertiary))
             }
         }
     }
