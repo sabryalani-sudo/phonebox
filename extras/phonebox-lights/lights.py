@@ -65,6 +65,12 @@ def load_config() -> dict:
     return cfg
 
 
+def slug(name: str) -> str:
+    import re
+
+    return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or "light"
+
+
 def secret(cfg: dict, key: str, env: str) -> str | None:
     return os.environ.get(env) or cfg.get(key) or None
 
@@ -437,7 +443,7 @@ async def discover(cfg: dict) -> int:
         try:
             for d in GoveeCloud(key).devices():
                 if str(d.get("type", "")).endswith("light"):
-                    suggestions[(d.get("deviceName") or d["device"]).lower().replace(" ", "-")] = {
+                    suggestions[slug(d.get("deviceName") or d["device"])] = {
                         "brand": "govee",
                         "sku": d["sku"],
                         "device": d["device"],
@@ -466,7 +472,7 @@ async def discover(cfg: dict) -> int:
             if "error" in d:
                 print(f"TP-Link {d['host']}: {d['error']}", file=sys.stderr)
                 continue
-            suggestions[d["alias"].lower().replace(" ", "-")] = {"brand": "tplink", "host": d["host"], "model": d["model"]}
+            suggestions[slug(d["alias"])] = {"brand": "tplink", "host": d["host"], "model": d["model"]}
     except LightsError as e:
         print(f"TP-Link: {e}", file=sys.stderr)
     print(json.dumps({"lights": suggestions}, indent=2))
